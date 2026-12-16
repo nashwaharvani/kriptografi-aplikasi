@@ -1,7 +1,7 @@
 # HILL CIPHER LAB
 **Image Encryption & Decryption Using Hill Cipher Modulo 256** (UAS Kriptografi)
 
-Aplikasi Streamlit satu halaman. Hanya satu algoritma: **Hill Cipher mod 256** (C = K·P mod 256, P = K⁻¹·C mod 256), blok 2×2 dan 3×3, citra RGB dan Grayscale.
+Aplikasi Streamlit **satu layar tanpa scroll** (semua ukuran mengikuti tinggi layar; diuji di 1366×768, 1536×730, dan 1920×1080). Hanya satu algoritma: **Hill Cipher mod 256** (C = K·P mod 256, P = K⁻¹·C mod 256), blok 2×2 dan 3×3, citra RGB dan Grayscale.
 
 ## Menjalankan
 ```
@@ -15,7 +15,7 @@ Tes: `pytest` · Laporan: buka `laporan.ipynb` (Run All).
 ## Struktur
 | File | Isi |
 |---|---|
-| `app.py` | Halaman tunggal (11 bagian) |
+| `app.py` | Dashboard satu layar (gambar, kunci, histogram, metrik, verifikasi, matematika, download) |
 | `tema.py` | Tema dark navy + komponen kartu |
 | `modules/matrix_math.py` | determinan, gcd, Extended Euclidean, adjugate, invers mod 256, generator kunci |
 | `modules/hill_cipher.py` | enkripsi/dekripsi blok, metadata, format `.hill`, demo known-plaintext |

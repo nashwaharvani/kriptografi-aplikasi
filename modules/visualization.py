@@ -50,3 +50,22 @@ def bar_figure(labels, values, judul, ylabel, refs=None, ymax=None):
     ax.set_ylim(0, ymax or max(list(values) + list(refs or [0])) * 1.18 + 1e-9)
     fig.tight_layout()
     return fig
+
+
+def mini_hist(arr, judul):
+    """Histogram kecil untuk dashboard satu layar."""
+    fig, ax = plt.subplots(figsize=(3.4, 1.55), facecolor=BG, dpi=200)
+    ax.set_facecolor(BG)
+    ax.set_title(judul, color="#e6edf7", fontsize=7, pad=3)
+    ax.tick_params(colors=FG, labelsize=5, length=2, pad=1)
+    ax.grid(color=GRID, lw=0.4, alpha=0.7)
+    for s in ax.spines.values():
+        s.set_color(GRID)
+    if arr.ndim == 2:
+        ax.fill_between(range(256), np.bincount(arr.ravel(), minlength=256), color="#22d3ee", alpha=0.7)
+    else:
+        for c, w in enumerate(WARNA):
+            ax.plot(np.bincount(arr[..., c].ravel(), minlength=256), color=w, lw=0.7)
+    ax.set_xlim(0, 255)
+    fig.subplots_adjust(left=0.1, right=0.99, top=0.85, bottom=0.15)
+    return fig

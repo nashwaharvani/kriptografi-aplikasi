@@ -1,11 +1,11 @@
-"""HILL CIPHER LAB - satu halaman.  Jalankan:  streamlit run app.py"""
+"""HILL CIPHER LAB - dashboard SATU LAYAR (tanpa scroll).  Jalankan:  streamlit run app.py"""
 import hashlib
 import math
+import time
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 import streamlit as st
 
 import tema
@@ -26,285 +26,218 @@ def bmat(M):
     return r"\begin{bmatrix}" + r"\\".join("&".join(str(x) for x in b) for b in M) + r"\end{bmatrix}"
 
 
-def vek(v):
-    return bmat([[x] for x in v])
+def psnr_txt(p):
+    return "∞" if p == math.inf else f"{p:.2f}"
 
 
-def tampil(fig):
-    st.pyplot(fig)
-    plt.close(fig)
+def png_kb(arr):
+    return len(ip.array_to_png_bytes(arr)) / 1024
 
 
-def fmt_psnr(p):
-    return "∞ (identik)" if p == math.inf else f"{p:.2f} dB"
+# kerangka layar: dibuat dulu, diisi sesuai urutan logika
+tb = st.columns([2.3, 2.3, 1.1, 1.1, 1.1, 0.8])
+rowA = st.columns([1, 1, 1, 1.1])
+rowB = st.columns([1, 1, 1, 1.6])
+rowC = st.columns([1, 1.25, 1.5, 1.25])
+rowD = st.columns([0.6, 1, 1, 1, 1, 1, 1.2])
 
+# ---------------------------------------------------------------- toolbar (bagian 1)
+with tb[0]:
+    tema.brand()
+with tb[1]:
+    up = st.file_uploader("Unggah citra", type=["png", "jpg", "jpeg", "bmp"], label_visibility="collapsed")
+if tb[2].button("🖼️ Contoh", key="btn_sample", width="stretch"):
+    S["use_sample"] = True
+if tb[5].button("↺ Reset", key="btn_reset", width="stretch"):
+    for k in ("use_sample", "enc", "dec", "sp", "kpa"):
+        S.pop(k, None)
 
-tema.hero()
-
-# ============================================================ 1. IMAGE INPUT
-tema.judul(1, "Image Input")
 info = None
-with st.container(border=True):
-    c1, c2 = st.columns([3, 1])
-    up = c1.file_uploader("Unggah citra (PNG, JPG, JPEG, BMP)", type=["png", "jpg", "jpeg", "bmp"])
-    c2.write("")
-    c2.write("")
-    if c2.button("🖼️ Pakai gambar contoh", key="btn_sample", width="stretch"):
-        S["use_sample"] = True
-    try:
-        if up:
-            info = ip.load_image(up.getvalue(), up.name)
-        elif S.get("use_sample"):
-            info = ip.load_image(SAMPLE.read_bytes(), "contoh.png")
-    except ip.ImageValidationError as e:
-        st.error(f"❌ {e}")
-    if info:
-        a, b = st.columns([1, 2])
-        a.image(info.array, caption="Preview citra asli", width="stretch")
-        with b:
-            r1 = st.columns(3)
-            with r1[0]: tema.kartu("Nama file", info.name)
-            with r1[1]: tema.kartu("Format", info.fmt)
-            with r1[2]: tema.kartu("Ukuran file", f"{info.size_bytes / 1024:.1f} KB")
-            r2 = st.columns(3)
-            with r2[0]: tema.kartu("Dimensi", f"{info.width}×{info.height}", "lebar × tinggi (px)")
-            with r2[1]: tema.kartu("Jumlah piksel", f"{info.pixels:,}")
-            with r2[2]: tema.kartu("Mode · Kanal", f"{info.mode} · {info.channels}", "R,G,B" if info.channels == 3 else "intensitas")
-            if info.note:
-                st.warning(info.note)
-    elif not up:
-        st.info("Unggah gambar atau klik **Pakai gambar contoh** untuk memulai.")
+try:
+    if up:
+        info = ip.load_image(up.getvalue(), up.name)
+    elif S.get("use_sample"):
+        info = ip.load_image(SAMPLE.read_bytes(), "contoh.png")
+except ip.ImageValidationError as e:
+    with tb[1]:
+        st.markdown(f'<div class="err">❌ {e}</div>', unsafe_allow_html=True)
 
-# ============================================================ 2. MATRIX KEY
-tema.judul(2, "Matrix Key Generator")
-with st.container(border=True):
-    a, b = st.columns(2)
-    n = a.radio("Ukuran matriks", [2, 3], horizontal=True, format_func=lambda v: f"{v} × {v}", key="n")
-    mode_kunci = b.radio("Metode pengisian kunci", ["Manual", "Otomatis"], horizontal=True, key="mode_kunci")
+# ---------------------------------------------------------------- kunci (bagian 2)
+with rowA[3].container(border=True):
+    tema.judul("🔑 Matrix key")
+    r1, r2 = st.columns(2)
+    n = r1.radio("Ukuran", [2, 3], horizontal=True, format_func=lambda v: f"{v}×{v}", key="n", label_visibility="collapsed")
+    mode_kunci = r2.radio("Metode", ["Manual", "Otomatis"], horizontal=True, key="mode_kunci", label_visibility="collapsed")
     if mode_kunci == "Manual":
         K = []
         for i in range(n):
-            row, cols = [], st.columns(n)
+            cols, row = st.columns(n), []
             for j in range(n):
-                row.append(int(cols[j].number_input(f"K[{i + 1},{j + 1}]", 0, 255, DEFAULT_KEY[n][i][j], 1, key=f"k{n}_{i}_{j}")))
+                row.append(int(cols[j].number_input(f"K{i + 1}{j + 1}", 0, 255, DEFAULT_KEY[n][i][j], 1, key=f"k{n}_{i}_{j}", label_visibility="collapsed")))
             K.append(row)
     else:
-        if st.button("🎲 Generate kunci baru", key="btn_gen") or f"auto{n}" not in S:
+        if st.button("🎲 Generate kunci baru", key="btn_gen", width="stretch") or f"auto{n}" not in S:
             S[f"auto{n}"] = mm.generate_valid_key(n)
         K = S[f"auto{n}"]
-
+        st.latex("K=" + bmat(K))
     valid, det, g = mm.gcd_validation(K)
     Kinv = mm.matrix_inverse_mod(K) if valid else None
     inv_det = mm.modular_inverse(det % 256) if valid else None
-    cs = st.columns(5)
-    with cs[0]: tema.kartu("Determinan", det, "det(K) eksak")
-    with cs[1]: tema.kartu("det mod 256", det % 256)
-    with cs[2]: tema.kartu("GCD(det, 256)", g, "harus 1")
-    with cs[3]: tema.kartu("Status", "VALID" if valid else "TIDAK VALID", "", "ok" if valid else "bad")
-    with cs[4]: tema.kartu("det⁻¹ mod 256", inv_det if valid else "-", "", "pp")
-    m1, m2 = st.columns(2)
-    m1.markdown("**Matriks K**")
-    m1.latex("K=" + bmat(K))
-    m2.markdown("**Matriks invers K⁻¹ (mod 256)**")
+    tema.chips([("det", det, ""), ("gcd(det,256)", g, ""), ("status", "VALID" if valid else "INVALID", "ok" if valid else "bad"),
+                ("det⁻¹", inv_det if valid else "-", "pp")])
     if valid:
-        m2.latex(r"K^{-1}=" + bmat(Kinv))
+        st.markdown(f'<div class="vs">K⁻¹ = {Kinv}</div>', unsafe_allow_html=True)
     else:
-        st.error(f"Matriks tidak valid: gcd(det(K), 256) = {g} ≠ 1 (determinan {det} bersifat "
-                 f"{'genap' if det % 2 == 0 else 'tidak relatif prima dengan 256'}). Ubah elemen matriks. Tombol enkripsi dinonaktifkan.")
-    if valid:
-        with st.expander("Langkah menghitung invers matriks modulo 256"):
-            adj = mm.matrix_adjugate(K)
-            st.markdown(f"1. det(K) = **{det}**, sehingga det mod 256 = **{det % 256}** dan gcd(det, 256) = **{g}** → punya invers.")
-            st.markdown(f"2. Invers determinan (Extended Euclidean): det⁻¹ = **{inv_det}**, cek: {det % 256} × {inv_det} mod 256 = **{(det % 256) * inv_det % 256}**.")
-            st.latex(r"\mathrm{adj}(K)=" + bmat(adj))
-            st.latex(r"K^{-1}=\det^{-1}\cdot\mathrm{adj}(K)\bmod 256=" + bmat(Kinv))
-            st.markdown("3. Cek: K · K⁻¹ mod 256 = " + ("**matriks identitas ✅**" if mm.is_identity_mod(mm.mat_mul_mod(K, Kinv)) else "**bukan identitas ❌**"))
-            st.latex(bmat(mm.mat_mul_mod(K, Kinv)))
+        st.markdown('<div class="bad-banner">Kunci tidak valid: det harus ganjil (gcd = 1). Enkripsi dinonaktifkan.</div>', unsafe_allow_html=True)
 
 sig = None
 if info and valid:
     sig = (info.name, info.size_bytes, hashlib.md5(info.array.tobytes()).hexdigest(), n, tuple(map(tuple, K)))
 if S.get("sig") != sig:
     S["sig"] = sig
-    for k in ("enc", "dec", "sp"):
+    for k in ("enc", "dec", "sp", "kpa"):
         S.pop(k, None)
 
-# ============================================================ 3. MATH VISUALIZATION
-tema.judul(3, "Mathematical Visualization")
-with st.container(border=True):
-    t1, t2 = st.columns(2)
-    t1.latex(r"C=(K\times P)\bmod 256")
-    t2.latex(r"P=(K^{-1}\times C)\bmod 256")
-    st.caption("K = matriks kunci · P = vektor piksel asli · C = vektor piksel terenkripsi · K⁻¹ = invers K modulo 256. "
-               "Gambar diratakan, lalu setiap n angka berurutan menjadi satu vektor P (pada RGB: urutan R,G,B,R,G,B,…).")
-    if sig:
-        tr = hc.block_trace(info.array, K, Kinv, 8)
-        t = tr[0]
-        e1, e2 = st.columns(2)
-        with e1:
-            st.markdown("**Enkripsi blok ke-1 (dari gambar Anda)**")
-            st.latex(bmat(K) + vek(t["P"]) + "=" + vek(t["KP"]) + r"\equiv" + vek(t["C"]) + r"\pmod{256}")
-            st.code("\n".join(f"C{i + 1} = " + " + ".join(f"{K[i][j]}·{t['P'][j]}" for j in range(n)) + f" = {t['KP'][i]}  →  {t['KP'][i]} mod 256 = {t['C'][i]}" for i in range(n)))
-        with e2:
-            st.markdown("**Dekripsi blok ke-1 (memakai K⁻¹)**")
-            st.latex(bmat(Kinv) + vek(t["C"]) + "=" + vek(t["KinvC"]) + r"\equiv" + vek(t["Pdec"]) + r"\pmod{256}")
-            st.code("\n".join(f"P{i + 1} = " + " + ".join(f"{Kinv[i][j]}·{t['C'][j]}" for j in range(n)) + f" = {t['KinvC'][i]}  →  {t['KinvC'][i]} mod 256 = {t['Pdec'][i]}" for i in range(n)))
-    else:
-        st.info("Contoh perhitungan muncul setelah gambar diunggah dan matriks kunci valid.")
-
-# ============================================================ 4. ACTIONS
-tema.judul(4, "Encrypt & Decrypt")
-ba, bb = st.columns(2)
-if ba.button("🔒 Encrypt Image", type="primary", disabled=sig is None, key="btn_enc", width="stretch"):
+# ---------------------------------------------------------------- tombol aksi (bagian 4-5)
+if tb[3].button("🔒 Encrypt", type="primary", disabled=sig is None, key="btn_enc", width="stretch"):
+    t = time.perf_counter()
     S["enc"] = hc.hill_encrypt(info.array, K)
+    S["t_enc"] = (time.perf_counter() - t) * 1000
     S["sp"] = ia.single_pixel_test(info.array, K)
+    hasil = hc.recover_key_known_plaintext(info.array, S["enc"].flat, n)
+    S["kpa"] = None if hasil is None else (hasil[0] == K)
     S.pop("dec", None)
-if bb.button("🔓 Decrypt Image", disabled="enc" not in S, key="btn_dec", width="stretch"):
+if tb[4].button("🔓 Decrypt", disabled="enc" not in S, key="btn_dec", width="stretch"):
+    t = time.perf_counter()
     S["dec"] = hc.hill_decrypt(S["enc"].flat, Kinv, S["enc"].meta)
+    S["t_dec"] = (time.perf_counter() - t) * 1000
 enc, dec, sp = S.get("enc"), S.get("dec"), S.get("sp")
-if sig is None:
-    st.caption("Tombol aktif setelah ada gambar dan matriks kunci yang valid.")
 
-# ============================================================ 5. IMAGE COMPARISON
-tema.judul(5, "Image Comparison")
-with st.container(border=True):
-    cols = st.columns(3)
-    paneli = [("Original Image", info.array if info else None, info.size_bytes if info else 0, "Citra masukan."),
-              ("Encrypted Image", enc.image if enc else None, 0, "C = K·P mod 256 (padding tidak ditampilkan)."),
-              ("Decrypted Image", dec, 0, "P = K⁻¹·C mod 256.")]
-    for col, (judul, arr, size, ket) in zip(cols, paneli):
-        with col:
-            st.markdown(f"**{judul}**")
-            if arr is None:
-                st.info("Belum tersedia.")
-                continue
-            if size == 0:
-                size = len(ip.array_to_png_bytes(arr))
-            st.image(arr, width="stretch")
-            st.caption(f"{judul.split()[0].lower()} · {arr.shape[1]}×{arr.shape[0]} px · {size / 1024:.1f} KB (PNG) · {ket}")
-
-# ============================================================ 6. VERIFICATION
-tema.judul(6, "Decryption Verification (pixel-by-pixel)")
-with st.container(border=True):
-    if dec is not None:
-        v = ia.verify_decryption(info.array, dec)
-        vc = st.columns(4)
-        with vc[0]: tema.kartu("Total piksel", f"{v['total']:,}")
-        with vc[1]: tema.kartu("Piksel identik", f"{v['same']:,}", "", "ok")
-        with vc[2]: tema.kartu("Piksel berbeda", f"{v['diff']:,}", "", "ok" if v["diff"] == 0 else "bad")
-        with vc[3]: tema.kartu("Kesamaan", f"{v['percent']:.4f}%")
-        if v["success"]:
-            st.success("SUCCESS — Original image successfully recovered.")
+# ---------------------------------------------------------------- 3 gambar (bagian 1, 7)
+def panel_gambar(col, judul, arr, ket):
+    with col.container(border=True):
+        tema.judul(judul)
+        if arr is None:
+            st.markdown(f'<div class="vs" style="height:14rem;display:flex;align-items:center;justify-content:center">{ket}</div>', unsafe_allow_html=True)
         else:
-            st.error(f"GAGAL — {v['diff']:,} piksel berbeda dari citra asli.")
-    else:
-        st.info("Tekan **Encrypt Image** lalu **Decrypt Image** untuk verifikasi.")
+            st.image(arr)
+            st.caption(ket(arr) if callable(ket) else ket)
 
-# ============================================================ 7. HISTOGRAM
-tema.judul(7, "Histogram Analysis")
-with st.container(border=True):
-    if enc is not None:
-        imgs = {"Original": info.array, "Encrypted": enc.image}
-        if dec is not None:
-            imgs["Decrypted"] = dec
-        tampil(viz.histogram_figure(imgs))
-        uniq = {k: int(len(np.unique(a))) for k, a in imgs.items()}
-        st.markdown("Jumlah nilai intensitas berbeda yang muncul (dari 256): " + ", ".join(f"**{k}** {u}" for k, u in uniq.items()) + ".")
-        st.caption("Histogram Hill Cipher tidak dijamin rata. Pada gambar dengan banyak area seragam, pola histogram dapat tetap "
-                   "terlihat karena blok yang sama menghasilkan ciphertext yang sama (cipher tanpa difusi antarblok). Histogram "
-                   "hasil dekripsi harus sama dengan histogram asli.")
-    else:
-        st.info("Histogram muncul setelah enkripsi.")
 
-# ============================================================ 8. STATISTICS
-tema.judul(8, "Statistical Analysis")
-with st.container(border=True):
+if info:
+    panel_gambar(rowA[0], "Original image", info.array,
+                 f"{info.name} · {info.fmt} · {info.width}×{info.height} · {info.mode} ({info.channels} kanal) · {info.pixels:,} px · {info.size_bytes / 1024:.1f} KB")
+else:
+    panel_gambar(rowA[0], "Original image", None, "Unggah gambar atau klik «Contoh».")
+panel_gambar(rowA[1], "Encrypted image", enc.image if enc else None,
+             (lambda a: f"{a.shape[1]}×{a.shape[0]} · {png_kb(a):.1f} KB · C = K·P mod 256") if enc else "Klik Encrypt.")
+panel_gambar(rowA[2], "Decrypted image", dec,
+             (lambda a: f"{a.shape[1]}×{a.shape[0]} · {png_kb(a):.1f} KB · P = K⁻¹·C mod 256") if dec is not None else "Klik Decrypt.")
+
+# ---------------------------------------------------------------- histogram (bagian 9)
+for col, judul, arr in ((rowB[0], "Histogram · asli", info.array if info else None),
+                        (rowB[1], "Histogram · terenkripsi", enc.image if enc else None),
+                        (rowB[2], "Histogram · terdekripsi", dec)):
+    with col.container(border=True):
+        tema.judul(judul)
+        if arr is None:
+            st.markdown('<div class="vs" style="height:8.5rem"></div>', unsafe_allow_html=True)
+        else:
+            fig = viz.mini_hist(arr, "")
+            st.pyplot(fig)
+            plt.close(fig)
+
+# ---------------------------------------------------------------- metrik (bagian 10)
+with rowB[3].container(border=True):
+    tema.judul("Statistical analysis")
     if enc is not None:
         eo, ee = ia.calculate_entropy(info.array), ia.calculate_entropy(enc.image)
         ed = ia.calculate_entropy(dec) if dec is not None else None
-        mse_e, psnr_e = ia.calculate_mse(info.array, enc.image), ia.calculate_psnr(info.array, enc.image)
-        mc = st.columns(4)
-        with mc[0]: tema.kartu("Entropy asli", f"{eo:.4f}", "bit/nilai, maks 8")
-        with mc[1]: tema.kartu("Entropy terenkripsi", f"{ee:.4f}", "", "pp")
-        with mc[2]: tema.kartu("Entropy terdekripsi", f"{ed:.4f}" if ed is not None else "-")
-        with mc[3]: tema.kartu("MSE asli vs enkripsi", f"{mse_e:.2f}")
-        md = st.columns(4)
-        with md[0]: tema.kartu("PSNR asli vs enkripsi", fmt_psnr(psnr_e))
-        with md[1]: tema.kartu("MSE asli vs dekripsi", f"{ia.calculate_mse(info.array, dec):.2f}" if dec is not None else "-", "", "ok")
-        with md[2]: tema.kartu("NPCR (uji 1 piksel)", f"{sp['npcr']:.4f}%", f"ideal acak ≈ {ia.NPCR_IDEAL}%")
-        with md[3]: tema.kartu("UACI (uji 1 piksel)", f"{sp['uaci']:.4f}%", f"ideal acak ≈ {ia.UACI_IDEAL}%")
-        g1, g2 = st.columns(2)
-        with g1:
-            tampil(viz.bar_figure(["Asli", "Enkripsi"] + (["Dekripsi"] if ed is not None else []), [eo, ee] + ([ed] if ed is not None else []),
-                                  "Entropy", "bit", ymax=8.5))
-        with g2:
-            tampil(viz.bar_figure(["NPCR %", "UACI %"], [sp["npcr"], sp["uaci"]], "NPCR & UACI vs acuan acak ideal (garis oranye)", "%",
-                                  refs=[ia.NPCR_IDEAL, ia.UACI_IDEAL], ymax=105))
-        arah = "naik" if ee > eo + 0.05 else "turun" if ee < eo - 0.05 else "hampir sama"
-        st.markdown(f"- **Entropy** {arah}: {eo:.4f} → {ee:.4f} (maksimum 8). Entropy hanya menghitung sebaran nilai, bukan struktur spasial.")
-        st.markdown(f"- **NPCR/UACI**: satu nilai piksel (indeks {sp['index']}, {sp['old']} → {sp['new']}) diubah dengan kunci yang sama. "
-                    f"Hanya **{sp['changed']} dari {sp['total']:,}** nilai ciphertext berubah, karena perubahan hanya memengaruhi satu blok ({n} angka). "
-                    "Ini sifat Hill Cipher yang linear dan tidak punya difusi antarblok, **bukan** avalanche effect seperti pada AES.")
-        with st.expander("Rumus yang dipakai"):
-            st.latex(r"H(X)=-\sum p(x)\log_2 p(x)\qquad MSE=\frac{1}{MN}\sum (I-K)^2\qquad PSNR=10\log_{10}\frac{255^2}{MSE}")
-            st.latex(r"NPCR=\frac{\sum D(i,j)}{M\times N}\times100\%\qquad UACI=\frac{1}{255\,MN}\sum|C_1-C_2|\times100\%")
+        pe, pd_ = ia.calculate_psnr(info.array, enc.image), (ia.calculate_psnr(info.array, dec) if dec is not None else None)
+        tema.tabel(["Metrik", "Asli", "Enkripsi", "Dekripsi"], [
+            ["Entropy (maks 8)", f"{eo:.4f}", f"{ee:.4f}", f"{ed:.4f}" if ed is not None else "-"],
+            ["MSE vs asli", "-", f"{ia.calculate_mse(info.array, enc.image):.2f}", f"{ia.calculate_mse(info.array, dec):.2f}" if dec is not None else "-"],
+            ["PSNR (dB)", "-", psnr_txt(pe), psnr_txt(pd_) if pd_ is not None else "-"],
+            ["NPCR % (uji 1 piksel)", "-", f"{sp['npcr']:.6f}", "-"],
+            ["UACI % (uji 1 piksel)", "-", f"{sp['uaci']:.6f}", "-"],
+            ["Waktu (ms)", "-", f"{S['t_enc']:.1f}", f"{S['t_dec']:.1f}" if dec is not None else "-"]])
+        st.markdown(f'<div class="vs">Uji: 1 nilai piksel diubah (indeks {sp["index"]}, {sp["old"]}→{sp["new"]}) → hanya <b>{sp["changed"]} dari {sp["total"]:,}</b> '
+                    f'nilai ciphertext berubah (1 blok). Acuan acak ideal: NPCR ≈ {ia.NPCR_IDEAL}%, UACI ≈ {ia.UACI_IDEAL}%. '
+                    'Hill linear tanpa difusi antarblok, bukan avalanche effect seperti AES. Histogram tidak dijamin rata.</div>', unsafe_allow_html=True)
     else:
-        st.info("Statistik dihitung dari data gambar setelah enkripsi.")
+        st.markdown('<div class="vs">Entropy, MSE, PSNR, NPCR, UACI muncul setelah Encrypt.</div>', unsafe_allow_html=True)
 
-# ============================================================ 9. PIXEL ANALYSIS
-tema.judul(9, "Pixel Analysis (8 blok pertama)")
-with st.container(border=True):
-    if sig and enc is not None:
-        rows = hc.block_trace(info.array, K, Kinv, 8)
-        df = pd.DataFrame([{"Blok": r["blok"], "P (asli)": str(r["P"]), "K·P (sebelum mod)": str(r["KP"]),
-                            "C = K·P mod 256": str(r["C"]), "K⁻¹·C (sebelum mod)": str(r["KinvC"]),
-                            "P' (dekripsi)": str(r["Pdec"]), "Sama dengan P": r["P"] == r["Pdec"]} for r in rows])
-        st.dataframe(df, hide_index=True, width="stretch")
+# ---------------------------------------------------------------- verifikasi (bagian 8)
+with rowC[0].container(border=True):
+    tema.judul("Decryption verification")
+    if dec is not None:
+        v = ia.verify_decryption(info.array, dec)
+        tema.chips([("total px", f"{v['total']:,}", ""), ("identik", f"{v['same']:,}", "ok"), ("beda", f"{v['diff']:,}", "ok" if v["diff"] == 0 else "bad"),
+                    ("kesamaan", f"{v['percent']:.2f}%", "")])
+        st.markdown('<div class="ok-banner">SUCCESS — Original image successfully recovered.</div>' if v["success"]
+                    else f'<div class="bad-banner">GAGAL — {v["diff"]:,} piksel berbeda.</div>', unsafe_allow_html=True)
     else:
-        st.info("Tabel muncul setelah enkripsi.")
+        st.markdown('<div class="vs">Perbandingan piksel demi piksel muncul setelah Decrypt.</div>', unsafe_allow_html=True)
 
-# ============================================================ 10. DOWNLOAD
-tema.judul(10, "Download")
-with st.container(border=True):
-    d = st.columns(4)
-    d[0].download_button("⬇️ Encrypted image (PNG)", ip.array_to_png_bytes(enc.image) if enc else b"", "encrypted.png", "image/png", disabled=enc is None, width="stretch")
-    d[1].download_button("⬇️ Decrypted image (PNG)", ip.array_to_png_bytes(dec) if dec is not None else b"", "decrypted.png", "image/png", disabled=dec is None, width="stretch")
-    csv = ia.analysis_table(info.array, enc.image, dec, sp).to_csv(index=False).encode() if enc else b""
-    d[2].download_button("⬇️ Hasil analisis (CSV)", csv, "analisis.csv", "text/csv", disabled=enc is None, width="stretch")
-    d[3].download_button("⬇️ Ciphertext + metadata (.hill)", hc.pack_ciphertext(enc.flat, enc.meta) if enc else b"", "ciphertext.hill", "application/octet-stream", disabled=enc is None, width="stretch")
-    st.caption("PNG hanya untuk dilihat. Untuk dekripsi ulang gunakan file **.hill** (berisi ciphertext lengkap beserta dimensi, mode warna, ukuran blok, dan padding).")
-    with st.expander("Dekripsi dari file .hill (memakai matriks kunci di Bagian 2)"):
-        hf = st.file_uploader("Unggah file .hill", type=["hill"], key="hill_up")
-        if hf:
-            try:
-                flat, meta = hc.unpack_ciphertext(hf.getvalue())
-                if not valid:
-                    raise ValueError("Matriks kunci saat ini tidak valid.")
-                if meta["block_size"] != n:
-                    raise ValueError(f"File memakai blok {meta['block_size']}×{meta['block_size']}; pilih ukuran matriks yang sama.")
-                st.image(hc.hill_decrypt(flat, Kinv, meta), caption=f"Hasil dekripsi ({meta['width']}×{meta['height']}, {meta['mode']}). Kunci salah → hasil berupa derau.", width="stretch")
-            except ValueError as e:
-                st.error(str(e))
+# ---------------------------------------------------------------- matematika (bagian 4)
+with rowC[1].container(border=True):
+    tema.judul("Math · blok ke-1 (dari gambar Anda)")
+    if sig:
+        t = hc.block_trace(info.array, K, Kinv, 4)
+        b = t[0]
+        enc_l = [f"C{i + 1}=" + "+".join(f"{K[i][j]}·{b['P'][j]}" for j in range(n)) + f"={b['KP'][i]} → {b['C'][i]}" for i in range(n)]
+        dec_l = [f"P{i + 1}=" + "+".join(f"{Kinv[i][j]}·{b['C'][j]}" for j in range(n)) + f"={b['KinvC'][i]} → {b['Pdec'][i]}" for i in range(n)]
+        tema.pre("C = K·P mod 256\n" + "\n".join(enc_l) + "\nP = K⁻¹·C mod 256\n" + "\n".join(dec_l))
+    else:
+        st.markdown('<div class="vs">Muncul setelah gambar dimuat dan kunci valid.</div>', unsafe_allow_html=True)
 
-# ============================================================ 11. LIMITATIONS
-tema.judul(11, "Keterbatasan Keamanan Hill Cipher")
-with st.container(border=True):
-    st.markdown("""
-- **Linear**: C = K·P. Akibatnya E(P₁ + P₂) = E(P₁) + E(P₂) (mod 256); struktur aljabar plaintext terbawa ke ciphertext.
-- **Rentan known-plaintext attack**: bila penyerang punya n pasangan blok (P, C) dengan matriks P yang punya invers modulo 256, kuncinya langsung diperoleh dari K = C·P⁻¹ mod 256.
-- **Tidak ada difusi antarblok**: blok plaintext yang sama selalu menjadi ciphertext yang sama (mirip ECB), sehingga pola gambar dapat bocor; perubahan 1 piksel hanya memengaruhi satu blok.
-- **Ruang kunci kecil untuk 2×2**: hanya 4 elemen 8-bit (≤ 2³² kemungkinan), mudah di-brute-force.
-- Hill Cipher bersifat **edukatif**; untuk data nyata gunakan cipher modern (misalnya AES-GCM). Aplikasi ini sengaja hanya memakai satu algoritma dan tidak menambah algoritma lain untuk menutupi kelemahan tersebut.
-""")
-    with st.expander("Demo nyata: memulihkan kunci dengan known-plaintext attack"):
-        if enc is not None:
-            hasil = hc.recover_key_known_plaintext(info.array, enc.flat, n)
-            if hasil:
-                Kr, idx = hasil
-                st.markdown(f"Dari {n} pasangan blok acak (indeks blok {idx}), penyerang menghitung K = C·P⁻¹ mod 256:")
-                st.latex(r"K_{\text{hasil serangan}}=" + bmat(Kr))
-                st.success("Kunci berhasil dipulihkan — sama dengan kunci asli ✅" if Kr == K else "Kunci hasil serangan berbeda dari kunci asli.")
-            else:
-                st.warning("Tidak ditemukan n blok dengan matriks P yang dapat diinvers pada gambar ini.")
-        else:
-            st.info("Tekan Encrypt Image terlebih dahulu.")
+# ---------------------------------------------------------------- analisis piksel (bagian 11)
+with rowC[2].container(border=True):
+    tema.judul("Pixel analysis · 4 blok pertama")
+    if sig:
+        tema.tabel(["Blok", "P", "K·P", "C = mod 256", "P' (dekrip)"], [[r["blok"], r["P"], r["KP"], r["C"], r["Pdec"]] for r in t])
+        st.markdown(f'<div class="vs">Blok = {n} angka berurutan ({"R,G,B,R,G,B,…" if info.channels == 3 else "piksel berurutan"}); sisa blok diberi padding nol: '
+                    f'{hc.hill_encrypt(info.array, K).meta["padding"]} nilai pada gambar ini.</div>', unsafe_allow_html=True)
+    else:
+        st.markdown('<div class="vs">Muncul setelah gambar dimuat dan kunci valid.</div>', unsafe_allow_html=True)
+
+# ---------------------------------------------------------------- keterbatasan
+with rowC[3].container(border=True):
+    tema.judul("Keterbatasan Hill Cipher")
+    kpa = S.get("kpa", "?") if enc is not None else None
+    demo = "" if enc is None else ("<li><b>Demo:</b> kunci berhasil dipulihkan dari " + str(n) + " blok known-plaintext ✅</li>" if kpa is True
+                                   else "<li>Demo known-plaintext: tidak ada blok yang dapat diinvers pada gambar ini.</li>")
+    st.markdown('<ul class="k"><li><b>Linear</b> (C = K·P): struktur plaintext terbawa ke ciphertext.</li>'
+                '<li><b>Known-plaintext attack</b>: K = C·P⁻¹ mod 256 dari n pasang blok.</li>'
+                '<li><b>Tanpa difusi antarblok</b>: blok sama → ciphertext sama (mirip ECB), pola bisa bocor.</li>'
+                '<li>Kunci 2×2 hanya 4 byte (≤ 2³²): mudah di-brute-force.</li>'
+                '<li>Untuk belajar, bukan pengamanan data nyata.</li>' + demo + '</ul>', unsafe_allow_html=True)
+
+# ---------------------------------------------------------------- download + detail (bagian 12)
+rowD[0].markdown('<div class="ct" style="padding-top:.5rem">⬇ Download</div>', unsafe_allow_html=True)
+rowD[1].download_button("Encrypted PNG", ip.array_to_png_bytes(enc.image) if enc else b"", "encrypted.png", "image/png", disabled=enc is None, width="stretch")
+rowD[2].download_button("Decrypted PNG", ip.array_to_png_bytes(dec) if dec is not None else b"", "decrypted.png", "image/png", disabled=dec is None, width="stretch")
+rowD[3].download_button("Analisis CSV", ia.analysis_table(info.array, enc.image, dec, sp).to_csv(index=False).encode() if enc else b"", "analisis.csv", "text/csv", disabled=enc is None, width="stretch")
+rowD[4].download_button("Ciphertext .hill", hc.pack_ciphertext(enc.flat, enc.meta) if enc else b"", "ciphertext.hill", "application/octet-stream", disabled=enc is None, width="stretch")
+with rowD[5].popover("📐 Invers K", width="stretch"):
+    if valid:
+        st.markdown(f"det(K) = **{det}** → det mod 256 = **{det % 256}**, gcd = **{g}**")
+        st.markdown(f"Extended Euclidean: det⁻¹ = **{inv_det}** (cek: {det % 256}×{inv_det} mod 256 = {(det % 256) * inv_det % 256})")
+        st.latex(r"\mathrm{adj}(K)=" + bmat(mm.matrix_adjugate(K)))
+        st.latex(r"K^{-1}=\det^{-1}\cdot\mathrm{adj}(K)\bmod 256=" + bmat(Kinv))
+        st.latex(r"K\cdot K^{-1}\bmod 256=" + bmat(mm.mat_mul_mod(K, Kinv)))
+    else:
+        st.error("Kunci tidak valid, invers tidak ada.")
+with rowD[6].popover("📂 Dekripsi file .hill", width="stretch"):
+    st.caption("Memakai matriks kunci yang sedang aktif.")
+    hf = st.file_uploader("File .hill", type=["hill"], key="hill_up")
+    if hf:
+        try:
+            flat, meta = hc.unpack_ciphertext(hf.getvalue())
+            if not valid:
+                raise ValueError("Matriks kunci saat ini tidak valid.")
+            if meta["block_size"] != n:
+                raise ValueError(f"File memakai blok {meta['block_size']}×{meta['block_size']}; ubah ukuran matriks.")
+            st.image(hc.hill_decrypt(flat, Kinv, meta), caption=f"{meta['width']}×{meta['height']} {meta['mode']}. Kunci salah → derau.")
+        except ValueError as e:
+            st.error(str(e))

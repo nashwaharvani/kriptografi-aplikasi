@@ -1,49 +1,31 @@
-# EmberNote 🔥
-Aplikasi pesan rahasia sekali baca (burn-after-reading) berbasis **AES-256-GCM**, satu algoritma saja.
+# HILL CIPHER LAB
+**Image Encryption & Decryption Using Hill Cipher Modulo 256** (UAS Kriptografi)
 
-## Struktur
-```
-EmberNote/
-├── .streamlit/
-│   └── config.toml      # tema warna Streamlit
-├── images/
-│   └── logo.png         # logo; taruh screenshot laporan (jpg) di sini
-├── modules/
-│   ├── __init__.py
-│   ├── aes_gcm.py       # inti kriptografi: AES-256-GCM + AAD
-│   ├── storage.py       # penyimpanan SQLite (hanya ciphertext)
-│   └── selftest.py      # 9 pengujian otomatis (bukti keamanan)
-├── .gitignore
-├── app.py               # aplikasi Streamlit (4 halaman)
-├── tema.py              # CSS dan komponen tampilan
-├── laporan.ipynb        # notebook laporan: penjelasan, kode, pengujian, demo
-├── README.md
-└── requirements.txt
-```
+Aplikasi Streamlit satu halaman. Hanya satu algoritma: **Hill Cipher mod 256** (C = K·P mod 256, P = K⁻¹·C mod 256), blok 2×2 dan 3×3, citra RGB dan Grayscale.
 
-## Menjalankan lokal
-```bash
+## Menjalankan
+```
+python -m venv .venv
+.venv\Scripts\activate          # Windows  (Mac/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
 streamlit run app.py
-python -m modules.selftest     # opsional: jalankan 9 pengujian di terminal
 ```
+Tes: `pytest` · Laporan: buka `laporan.ipynb` (Run All).
 
-## Deploy ke Streamlit Community Cloud
-1. Upload seluruh isi folder ini ke repository GitHub (`.gitignore` sudah menyingkirkan file yang tidak perlu).
-2. Buka https://share.streamlit.io, login dengan GitHub, klik **Create app**.
-3. Pilih repository dan branch, isi **Main file path** dengan `app.py`, lalu **Deploy**.
+## Struktur
+| File | Isi |
+|---|---|
+| `app.py` | Halaman tunggal (11 bagian) |
+| `tema.py` | Tema dark navy + komponen kartu |
+| `modules/matrix_math.py` | determinan, gcd, Extended Euclidean, adjugate, invers mod 256, generator kunci |
+| `modules/hill_cipher.py` | enkripsi/dekripsi blok, metadata, format `.hill`, demo known-plaintext |
+| `modules/image_processing.py` | baca & validasi gambar, blok piksel, padding |
+| `modules/image_analysis.py` | entropy, MSE, PSNR, NPCR, UACI, verifikasi |
+| `modules/visualization.py` | histogram & grafik Matplotlib |
+| `tests/` | 50 tes pytest |
 
-Catatan: penyimpanan di Streamlit Cloud bersifat sementara; file `embernote.db` hilang saat aplikasi restart.
+## Cara pengelompokan blok & padding
+Gambar diratakan baris demi baris (RGB: R,G,B,R,G,B,…), dipotong menjadi blok n angka. Bila tidak habis dibagi n, ditambah nol di akhir; jumlah padding disimpan di metadata (file `.hill`) dan dibuang saat dekripsi.
 
-## Alur singkat
-1. **Buat Pesan**: pesan dienkripsi dengan kunci acak 256-bit, server menyimpan nonce + ciphertext.
-2. Bagikan **ID** dan **kunci** lewat dua jalur berbeda.
-3. **Baca Pesan**: dekripsi + verifikasi tag, lalu pesan dihapus (hanya satu pembaca yang berhasil).
-
-## Batasan dan ancaman yang tidak ditangani
-- Bukan E2EE murni: kunci dibuat dan dipakai di server saat pesan dibuat/dibuka.
-- Siapa pun yang memegang ID + kunci dapat membuka pesan.
-- Panjang pesan, ID, dan waktu dibuat/kedaluwarsa tidak tersembunyi.
-- Tidak ada pembatasan spam atau percobaan.
-- Penyimpanan Streamlit Cloud sementara; plaintext tetap ada di sesi browser sampai pesan ditutup.
-- Proyek pembelajaran, belum diaudit pihak independen.
+## Catatan akademik
+Hill Cipher linear dan tanpa difusi antarblok, sehingga rentan known-plaintext attack dan NPCR/UACI-nya rendah. Aplikasi ini untuk pembelajaran, bukan pengamanan data nyata.
